@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎄 下午茶领取登记</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="inner">
+    <h1>❄️ 圣诞下午茶 · 领取登记</h1>
+    <nav class="tabs"><a href="/">发放端</a><a href="/register" class="active">登记端</a><a href="/ledger">台账</a></nav>
+  </div>
+</div>
+<div class="wrap">
+  <div class="card">
+    <h2>🎁 填写领取信息</h2>
+    <p class="sub">请填写专属码与 purchase 凭证，提交后等待下午茶发放</p>
+    <form id="regForm">
+      <label>专属码 <span class="req">*</span></label>
+      <input id="code" placeholder="如 PP1234" style="text-transform:uppercase">
+      <label>姓名 <span class="req">*</span></label>
+      <input id="name" placeholder="请输入与发放时一致的姓名">
+      <label>所属部门</label>
+      <select id="department"></select>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+        <div><label>店铺</label><input id="shop" placeholder="购买店铺名称"></div>
+        <div><label>价格</label><input id="price" placeholder="如 15 元"></div>
+      </div>
+      <label>订单截图</label>
+      <input id="orderImage" placeholder="图片链接或文件名">
+      <label>付款截图</label>
+      <input id="paymentImage" placeholder="图片链接或文件名">
+      <div style="margin-top:22px">
+        <button type="submit" class="btn" id="regBtn">✅ 提交登记</button>
+      </div>
+    </form>
+    <div id="msg"></div>
+  </div>
+  <div class="card">
+    <h2>📝 登记说明</h2>
+    <p class="hint">
+      ① 专属码由人资侧发放，发放后 <b>7 天内</b>有效，逾期作废。<br>
+      ② 姓名需与发放时填写的完全一致，否则无法通过校验。<br>
+      ③ 订单截图与付款截图作为兑付凭证，两步缺一不可。<br>
+      ④ 提交后数据自动汇入「凭证收集汇总台账」，可实时查看。
+    </p>
+  </div>
+  <div class="footer">专属码发放系统（独立版）</div>
+</div>
+<script>
+async function loadConfig(){
+  const cfg=await (await fetch('/api/config')).json();
+  const sel=document.getElementById('department');
+  sel.innerHTML='<option value="">请选择部门</option>'+cfg.departments.map(d=>`<option value="${d}">${d}</option>`).join('');
+}
+function showMsg(text,ok){ document.getElementById('msg').innerHTML=`<div class="msg ${ok?'ok':'err'}">${text}</div>`; }
+// 从 URL 预填专属码
+const params=new URLSearchParams(location.search);
+if(params.get('code')) document.getElementById('code').value=params.get('code').toUpperCase();
+document.getElementById('regForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const btn=document.getElementById('regBtn'); btn.disabled=true; btn.textContent='提交中...';
+  const payload={
+    code:document.getElementById('code').value.trim().toUpperCase(),
+    name:document.getElementById('name').value.trim(),
+    department:document.getElementById('department').value,
+    shop:document.getElementById('shop').value.trim(),
+    price:document.getElementById('price').value.trim(),
+    order_image:document.getElementById('orderImage').value.trim(),
+    payment_image:document.getElementById('paymentImage').value.trim()
+  };
+  try{
+    const r=await fetch('/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(d.ok){ showMsg('🎉 '+d.message+'！',true); document.getElementById('regForm').reset(); }
+    else showMsg('❌ '+d.error,false);
+  }catch(err){ showMsg('❌ 请求失败：'+err.message,false); }
+  finally{ btn.disabled=false; btn.textContent='✅ 提交登记'; }
+});
+loadConfig();
+</script>
+</body>
+</html>

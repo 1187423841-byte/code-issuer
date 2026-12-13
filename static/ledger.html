@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📊 台账中心</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="inner">
+    <h1>📊 台账中心</h1>
+    <nav class="tabs"><a href="/">发放端</a><a href="/register">登记端</a><a href="/ledger" class="active">台账</a></nav>
+  </div>
+</div>
+<div class="wrap">
+  <div class="stat-grid">
+    <div class="stat"><div class="num" id="sIssued">0</div><div class="lbl">已发放专属码</div></div>
+    <div class="stat"><div class="num" id="sReg">0</div><div class="lbl">已登记兑付</div></div>
+    <div class="stat"><div class="num" id="sRate">0%</div><div class="lbl">登记转化率</div></div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2>🔑 专属码发放台账</h2>
+      <a class="btn btn-sm btn-ghost" style="background:var(--green)" href="/api/export/codes">⬇️ 导出 CSV</a>
+    </div>
+    <div id="codesBox"><p class="hint">加载中...</p></div>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <h2>🧾 凭证收集汇总台账</h2>
+      <a class="btn btn-sm btn-ghost" style="background:var(--green)" href="/api/export/vouchers">⬇️ 导出 CSV</a>
+    </div>
+    <div id="vouchersBox"><p class="hint">加载中...</p></div>
+  </div>
+  <div class="footer">专属码发放系统（独立版） · 数据实时读取自 SQLite</div>
+</div>
+<script>
+async function load(){
+  const stats=await (await fetch('/api/stats')).json();
+  document.getElementById('sIssued').textContent=stats.issued;
+  document.getElementById('sReg').textContent=stats.registered;
+  document.getElementById('sRate').textContent=(stats.issued?Math.round(stats.registered/stats.issued*100):0)+'%';
+  const codes=(await (await fetch('/api/records')).json()).records;
+  const cb=document.getElementById('codesBox');
+  cb.innerHTML=codes.length?`<table><thead><tr><th>专属码</th><th>姓名</th><th>部门</th><th>发放时间</th><th>有效期至</th><th>通知状态</th><th>备注</th></tr></thead><tbody>`+
+    codes.map(r=>`<tr><td><b style="color:var(--red)">${r.code}</b></td><td>${r.name}</td><td>${r.department}</td><td>${r.created_at}</td><td>${r.expire_at?r.expire_at.slice(0,10):''}</td><td><span class="tag ${r.notify_status==='已发送'?'green':'gray'}">${r.notify_status}</span></td><td>${r.remark||'-'}</td></tr>`).join('')+'</tbody></table>':'<p class="hint">暂无发放记录</p>';
+  const vouchers=(await (await fetch('/api/vouchers')).json()).vouchers;
+  const vb=document.getElementById('vouchersBox');
+  vb.innerHTML=vouchers.length?`<table><thead><tr><th>专属码</th><th>姓名</th><th>部门</th><th>店铺</th><th>价格</th><th>订单截图</th><th>付款截图</th><th>提交时间</th></tr></thead><tbody>`+
+    vouchers.map(v=>`<tr><td><b style="color:var(--red)">${v.code}</b></td><td>${v.name}</td><td>${v.department}</td><td>${v.shop||'-'}</td><td>${v.price||'-'}</td><td>${v.order_image||'-'}</td><td>${v.payment_image||'-'}</td><td>${v.submitted_at}</td></tr>`).join('')+'</tbody></table>':'<p class="hint">暂无登记记录</p>';
+}
+load(); setInterval(load, 10000);
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+data/*.db
+data/*.db-journal
+__pycache__/
+*.pyc
+.DS_Store
+tests/qr_data.json

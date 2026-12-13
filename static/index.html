@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>专属码发放系统 · 发放端</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="topbar">
+  <div class="inner">
+    <div>
+      <h1>🎄 专属码发放系统 <span class="snow">· <span id="actName">圣诞宣发帖 · 下午茶兑换</span></span></h1>
+    </div>
+    <nav class="tabs">
+      <a href="/" class="active">发放端</a>
+      <a href="/register">登记端</a>
+      <a href="/ledger">台账</a>
+    </nav>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="card">
+    <h2>🎁 发放专属码</h2>
+    <p class="sub">输入姓名与所属部门，生成专属码并发放（有效期 <span id="validDays">7</span> 天）</p>
+    <form id="issueForm">
+      <label>姓名 <span class="req">*</span></label>
+      <input id="name" placeholder="请输入完整姓名（需与通讯录一致）" autocomplete="off">
+      <label>所属部门 <span class="req">*</span></label>
+      <select id="department"></select>
+      <label>备注（可选）</label>
+      <input id="remark" placeholder="如：补发、特殊说明等">
+      <div style="margin-top:22px">
+        <button type="submit" class="btn" id="issueBtn">🎄 生成并发放</button>
+      </div>
+    </form>
+    <div id="msg"></div>
+
+    <div class="result" id="result" style="display:none">
+      <div style="font-size:14px;color:var(--muted)">发放成功！专属码为</div>
+      <div class="code" id="rCode">PP0000</div>
+      <div class="hint" id="rMeta"></div>
+      <div class="qr" id="rQr"></div>
+      <div class="hint">
+        登记入口：<a id="rLink" href="#" target="_blank" style="color:var(--green)"></a><br>
+        DING 状态：<span id="rNotify"></span>
+      </div>
+      <div style="margin-top:16px">
+        <button class="btn btn-sm" onclick="copyCode()">📋 复制专属码</button>
+        <button class="btn btn-sm btn-ghost" style="background:var(--green)" onclick="downloadQR()">💾 下载二维码</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📋 已发放记录</h2>
+    <p class="sub">实时展示发放台账，数据持久化保存</p>
+    <div class="toolbar">
+      <input id="search" placeholder="🔍 搜索姓名 / 部门 / 专属码" oninput="renderRecords()">
+      <a class="btn btn-sm btn-ghost" style="background:var(--green)" href="/api/export/codes">⬇️ 导出 CSV</a>
+    </div>
+    <div id="records"></div>
+  </div>
+  <div class="footer">专属码发放系统（独立版） · 纯 Python 标准库驱动 · 数据存储于本地 SQLite</div>
+</div>
+
+<script src="/qr.js"></script>
+<script>
+let cfg = {}, lastCode = '';
+async function loadConfig(){
+  cfg = await (await fetch('/api/config')).json();
+  document.getElementById('actName').textContent = cfg.activity_name;
+  document.getElementById('validDays').textContent = cfg.code_valid_days;
+  const sel = document.getElementById('department');
+  sel.innerHTML = '<option value="">请选择部门</option>' + cfg.departments.map(d=>`<option value="${d}">${d}</option>`).join('');
+}
+function showMsg(text, ok){
+  const el=document.getElementById('msg');
+  el.innerHTML = `<div class="msg ${ok?'ok':'err'}">${text}</div>`;
+}
+document.getElementById('issueForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const btn=document.getElementById('issueBtn');
+  btn.disabled=true; btn.textContent='发放中...';
+  const payload={
+    name:document.getElementById('name').value.trim(),
+    department:document.getElementById('department').value,
+    remark:document.getElementById('remark').value.trim()
+  };
+  try{
+    const r=await fetch('/api/issue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();
+    if(!d.ok){ showMsg('❌ '+d.error, false); return; }
+    lastCode=d.code;
+    document.getElementById('result').style.display='block';
+    document.getElementById('rCode').textContent=d.code;
+    document.getElementById('rMeta').textContent=`${d.name} · ${d.department} · 发放于 ${d.created_at} · ${d.expire_date} 前有效`;
+    document.getElementById('rNotify').textContent=d.notify_status;
+    const link=document.getElementById('rLink'); link.href=d.register_url; link.textContent=d.register_url;
+    document.getElementById('rQr').innerHTML=QRCode.toSVG(d.register_url,{scale:5});
+    showMsg('✅ 专属码已生成并写入台账', true);
+    loadRecords();
+  }catch(err){ showMsg('❌ 请求失败：'+err.message, false); }
+  finally{ btn.disabled=false; btn.textContent='🎄 生成并发放'; }
+});
+async function loadRecords(){
+  const d=await (await fetch('/api/records')).json();
+  window._records=d.records; renderRecords();
+}
+function renderRecords(){
+  const q=(document.getElementById('search').value||'').toLowerCase();
+  const rows=(window._records||[]).filter(r=>!q||[r.code,r.name,r.department].some(x=>(x||'').toLowerCase().includes(q)));
+  const box=document.getElementById('records');
+  if(!rows.length){ box.innerHTML='<p class="hint">暂无记录</p>'; return; }
+  box.innerHTML=`<table><thead><tr><th>专属码</th><th>姓名</th><th>部门</th><th>发放时间</th><th>有效期至</th><th>通知</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr><td><b style="color:var(--red)">${r.code}</b></td><td>${r.name}</td><td>${r.department}</td><td>${r.created_at}</td><td>${r.expire_at?r.expire_at.slice(0,10):''}</td><td><span class="tag ${r.notify_status==='已发送'?'green':'gray'}">${r.notify_status}</span></td></tr>`).join('')+
+    '</tbody></table>';
+}
+function copyCode(){
+  navigator.clipboard.writeText(lastCode).then(()=>showMsg('✅ 已复制：'+lastCode,true));
+}
+function downloadQR(){
+  const svg=document.getElementById('rQr').innerHTML;
+  const blob=new Blob([svg],{type:'image/svg+xml;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='专属码_'+lastCode+'.svg'; a.click();
+}
+loadConfig(); loadRecords();
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+version: "3.8"
+services:
+  code-issuer:
+    build: .
+    container_name: code-issuer
+    ports:
+      - "8791:8791"
+    volumes:
+      - ./data:/app/data
+      - ./config.json:/app/config.json
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8791
+    restart: unless-stopped
