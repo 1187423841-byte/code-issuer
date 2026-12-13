@@ -301,7 +301,15 @@ class Handler(BaseHTTPRequestHandler):
             expire = created + timedelta(days=int(CONFIG["code_valid_days"]))
             created_s = created.strftime("%Y-%m-%d %H:%M:%S")
             expire_s = expire.strftime("%Y-%m-%d")
-            register_url = "%s/register?code=%s" % (CONFIG["base_url"].rstrip("/"), code)
+            # base_url 为本地/默认地址时，按实际请求的 Host 动态生成登记链接，
+            # 这样部署到任意公网域名（含反向代理）后二维码自动指向正确地址
+            base = CONFIG.get("base_url", "").rstrip("/")
+            if not base or base.startswith(("http://127.0.0.1", "http://localhost")):
+                host = self.headers.get("Host", "")
+                if host:
+                    proto = self.headers.get("X-Forwarded-Proto", "http").split(",")[0].strip()
+                    base = "%s://%s" % (proto, host)
+            register_url = "%s/register?code=%s" % (base, code)
             notify = send_ding(code, name, department, register_url, expire_s)
             conn.execute(
                 "INSERT INTO codes(code,name,department,created_at,expire_at,notify_status,remark) VALUES(?,?,?,?,?,?,?)",
